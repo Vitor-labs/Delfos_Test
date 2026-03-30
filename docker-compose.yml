@@ -1,0 +1,205 @@
+x-fonte-db-env: &fonte_db_env
+  FONT_PG_USER: ${FONT_PG_USER:-delfos_fonte}
+  FONT_PG_PASSWORD: ${FONT_PG_PASSWORD:-delfos_fonte_secret}
+  FONT_PG_DATABASE: ${FONT_PG_DATABASE:-delfos_fonte}
+
+x-target-db-env: &target_db_env
+  TARGET_PG_USER: ${TARGET_PG_USER:-delfos_alvo}
+  TARGET_PG_PASSWORD: ${TARGET_PG_PASSWORD:-delfos_alvo_secret}
+  TARGET_PG_DATABASE: ${TARGET_PG_DATABASE:-delfos_alvo}
+
+services:
+  postgres_fonte:
+    image: postgres:16-alpine
+    container_name: delfos_postgres_fonte
+    environment:
+      POSTGRES_USER: ${FONT_PG_USER:-delfos_fonte}
+      POSTGRES_PASSWORD: ${FONT_PG_PASSWORD:-delfos_fonte_secret}
+      POSTGRES_DB: ${FONT_PG_DATABASE:-delfos_fonte}
+    ports:
+      - "${FONT_PG_PORT:-5433}:5432"
+    volumes:
+      - delfos_pg_fonte_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  postgres_alvo:
+    image: postgres:16-alpine
+    container_name: delfos_postgres_alvo
+    environment:
+      POSTGRES_USER: ${TARGET_PG_USER:-delfos_alvo}
+      POSTGRES_PASSWORD: ${TARGET_PG_PASSWORD:-delfos_alvo_secret}
+      POSTGRES_DB: ${TARGET_PG_DATABASE:-delfos_alvo}
+    ports:
+      - "${TARGET_PG_PORT:-5434}:5432"
+    volumes:
+      - delfos_pg_alvo_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  fonte_migrate:
+    build: .
+    image: delfos_app:latest
+    container_name: delfos_fonte_migrate
+    environment:
+      <<: *fonte_db_env
+      FONT_PG_HOST: postgres_fonte
+      FONT_PG_PORT: "5432"
+    depends_on:
+      postgres_fonte:
+        condition: service_healthy
+    restart: "no"
+    command: ["uv", "run", "--no-dev", "alembic", "upgrade", "head"]
+
+  alvo_migrate:
+    build: .
+    image: delfos_app:latest
+    container_name: delfos_alvo_migrate
+    environment:
+      <<: *target_db_env
+      TARGET_PG_HOST: postgres_alvo
+      TARGET_PG_PORT: "5432"
+    depends_on:
+      postgres_alvo:
+        condition: service_healthy
+    restart: "no"
+    command:
+      [
+        "uv",
+        "run",
+        "--no-dev",
+        "alembic",
+        "-c",
+        "alembic_alvo.ini",
+        "upgrade",
+        "head",
+      ]
+
+  api:
+    build: .
+    image: delfos_app:latest
+    container_name: delfos_api
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      <<: *fonte_db_env
+      FONT_PG_HOST: postgres_fonte
+      FONT_PG_PORT: "5432"
+      ALLOW_INTERNAL_SEED: ${ALLOW_INTERNAL_SEED:-true}
+      INTERNAL_SEED_TOKEN: ${INTERNAL_SEED_TOKEN:-}
+    depends_on:
+      postgres_fonte:
+        condition: service_healthy
+      fonte_migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    command:
+      [
+        "uv",
+        "run",
+        "--no-dev",
+        "uvicorn",
+        "delfos_api.core.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+      ]
+
+  fonte_seed:
+    build: .
+    image: delfos_app:latest
+    container_name: delfos_fonte_seed
+    environment:
+      API_BASE_URL: http://api:8000
+      INTERNAL_SEED_TOKEN: ${INTERNAL_SEED_TOKEN:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: "no"
+    command:
+      [
+        "uv",
+        "run",
+        "--no-dev",
+        "python",
+        "/app/src/scripts/seed_fonte.py",
+      ]
+
+  dagster:
+    build: .
+    image: delfos_app:latest
+    container_name: delfos_dagster
+    ports:
+      - "${DAGSTER_PORT:-3000}:3000"
+    environment:
+      DAGSTER_HOME: /app/.dagster_home
+      FONT_PG_USER: ${FONT_PG_USER:-delfos_fonte}
+      FONT_PG_PASSWORD: ${FONT_PG_PASSWORD:-delfos_fonte_secret}
+      FONT_PG_DATABASE: ${FONT_PG_DATABASE:-delfos_fonte}
+      FONT_PG_HOST: postgres_fonte
+      FONT_PG_PORT: "5432"
+      TARGET_PG_USER: ${TARGET_PG_USER:-delfos_alvo}
+      TARGET_PG_PASSWORD: ${TARGET_PG_PASSWORD:-delfos_alvo_secret}
+      TARGET_PG_DATABASE: ${TARGET_PG_DATABASE:-delfos_alvo}
+      TARGET_PG_HOST: postgres_alvo
+      TARGET_PG_PORT: "5432"
+      API_BASE_URL: http://api:8000
+    depends_on:
+      postgres_fonte:
+        condition: service_healthy
+      postgres_alvo:
+        condition: service_healthy
+      fonte_migrate:
+        condition: service_completed_successfully
+      alvo_migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+      fonte_seed:
+        condition: service_completed_successfully
+    command:
+      [
+        "uv",
+        "run",
+        "--no-dev",
+        "dagster",
+        "dev",
+        "-h",
+        "0.0.0.0",
+        "-p",
+        "3000",
+        "-m",
+        "delfos_etl.dagster_defs.definitions",
+      ]
+
+volumes:
+  delfos_pg_fonte_data:
+  delfos_pg_alvo_data:

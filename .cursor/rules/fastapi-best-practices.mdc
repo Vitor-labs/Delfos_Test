@@ -1,0 +1,60 @@
+---
+description: Defines best practices, architecture, and performance guidelines for FastAPI applications, including routing, database access, middleware, and coding standards.
+globs: **/*.py
+alwaysApply: false
+---
+
+# Architecture & File Structure
+- Organize code into: main entrypoint, routers, sub-routes, middleware, database, utilities, schemas/types, and static content.
+- Prefer modular routing with exported routers (e.g., routers/user_routes.py).
+- Separate concerns: API layer, business logic, and persistence layer.
+
+# Routing & API Design
+- Use functional route handlers (plain functions), not class-based views.
+- Use declarative route definitions with explicit return type annotations.
+- Prefer Pydantic models for request validation and response schemas.
+- Follow RORO (Receive an Object, Return an Object) pattern.
+- Use HTTPException for expected errors and map them to appropriate HTTP status codes.
+- Refer to FastAPI documentation for best practices in Data Models, Path Operations, and Middleware.
+
+# Async & Concurrency
+- Use `async def` for all I/O-bound operations (DB, APIs, file access).
+- Use `def` only for CPU-bound or purely synchronous logic.
+- Avoid blocking I/O in async routes.
+
+# Database Layer
+- Use async database drivers (e.g., asyncpg, aiomysql).
+- Prefer SQLAlchemy 2.0 for ORM usage.
+- Ensure all database interactions are asynchronous.
+- Isolate database logic from route handlers.
+
+# Middleware & Lifecycle
+- Use middleware for logging, error monitoring, and performance tracking.
+- Handle unexpected errors centrally via middleware.
+- Minimize use of `@app.on_event("startup"/"shutdown")`.
+- Prefer lifespan context managers for application lifecycle management.
+
+# Performance Optimization
+- Optimize I/O with async operations across the stack.
+- Implement caching (e.g., Redis or in-memory) for static data and frequently accessed endpoints.
+- Use lazy loading for large datasets and heavy responses.
+- Optimize serialization/deserialization with Pydantic.
+
+# Error Handling
+- Prioritize robust error handling and edge cases.
+- Centralize unexpected error handling in middleware.
+- Ensure consistent response schemas using Pydantic models.
+
+# Coding Style & Conventions
+- Use functional, declarative programming; avoid classes unless necessary.
+- Prefer modularization over duplication.
+- Use descriptive variable names (e.g., `is_active`, `has_permission`).
+- Use snake_case for files and directories.
+- Use type hints for all function signatures.
+- Prefer Pydantic models over raw dictionaries.
+- Favor named exports for routers and utilities.
+
+# Syntax Guidelines
+- Keep code concise and readable.
+- Use one-line conditionals when appropriate (e.g., `if condition: do_something()`).
+- Avoid unnecessary syntax or verbosity.

@@ -1,0 +1,72 @@
+[project]
+name = "delfos"
+version = "0.1.0"
+description = "Delfos data engineering test — Fonte / Alvo pipeline."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14",
+    "asyncpg>=0.30",
+    "dagster>=1.8",
+    "dagster-webserver>=1.8",
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "pandas>=2.2",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0",
+    "uvicorn[standard]>=0.32",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pandas-stubs>=2.2",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["src"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "UP",
+    "B",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["delfos_api", "delfos_etl"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+show_error_codes = true
+explicit_package_bases = true
+mypy_path = ["src"]
+plugins = ["sqlalchemy.ext.mypy.plugin"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["dagster.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["pandas.*"]
+ignore_errors = true
