@@ -153,6 +153,40 @@ services:
         "/app/src/scripts/seed_fonte.py",
       ]
 
+  # One-shot ETL (CLI): Fonte API → pandas → Alvo. Opt-in: not started unless profile
+  # ``etl`` is enabled (avoids re-running on every default ``docker compose up -d``).
+  alvo_etl:
+    profiles:
+      - etl
+    build: .
+    image: delfos_app:latest
+    container_name: delfos_alvo_etl
+    environment:
+      API_BASE_URL: http://api:8000
+      <<: *target_db_env
+      TARGET_PG_HOST: postgres_alvo
+      TARGET_PG_PORT: "5432"
+    depends_on:
+      postgres_alvo:
+        condition: service_healthy
+      alvo_migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+      fonte_seed:
+        condition: service_completed_successfully
+    restart: "no"
+    command:
+      [
+        "uv",
+        "run",
+        "--no-dev",
+        "python",
+        "/app/src/scripts/run_etl.py",
+        "--date",
+        "${ETL_PARTITION_DATE:-2025-01-01}",
+      ]
+
   dagster:
     build: .
     image: delfos_app:latest
